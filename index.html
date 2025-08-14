@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Vekkerklokke (PWA, 24t + bedre lyd)</title>
+<style>
+  :root{--bg:#f7f7fb;--fg:#111;--muted:#667;--card:#fff;--border:#e5e7eb;--accent:#111;}
+  *{box-sizing:border-box} body{margin:0;background:linear-gradient(#fff,#f5f7fb);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,'Helvetica Neue',Arial}
+  .wrap{max-width:880px;margin:0 auto;padding:24px}
+  .row{display:grid;grid-template-columns:1fr;gap:24px}
+  @media(min-width:900px){.row{grid-template-columns:1fr 1fr}}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:18px;box-shadow:0 1px 3px rgba(0,0,0,.04);padding:20px}
+  h1{margin:0 0 8px;font-size:28px}
+  h2{margin:0 0 12px;font-size:18px}
+  .now{font-size:44px;font-weight:700;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted)}
+  .btn{display:inline-flex;align-items:center;gap:8px;cursor:pointer;border:1px solid var(--border);background:#fff;border-radius:12px;padding:10px 14px}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .grid{display:grid;gap:12px}
+  label.row{display:flex;align-items:center;gap:12px}
+  select,input[type=text],input[type=number]{border:1px solid var(--border);border-radius:12px;padding:10px 12px;width:100%}
+  input[type=range]{width:100%}
+  .days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:6px}
+  .chip{border:1px solid var(--border);border-radius:999px;padding:6px 8px;background:#fff;font-size:13px;cursor:pointer;text-align:center}
+  .chip.on{background:#111;border-color:#111;color:#fff}
+  .list{display:grid;gap:10px}
+  .item{display:flex;gap:12px;align-items:center;border:1px solid var(--border);border-radius:16px;padding:12px 12px;background:#fff}
+  .time{font-size:26px;width:90px;font-variant-numeric:tabular-nums}
+  .grow{flex:1;min-width:0}
+  .pill{background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 8px;font-size:12px;margin-left:8px}
+  .timepicker{display:flex;gap:8px;align-items:center;width:100%}
+  .timepicker select{width:100%}
+  .timepicker .sep{opacity:.6}
+  footer{margin-top:24px;text-align:center;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <h1>⏰ Vekkerklokke</h1>
+      <div style="display:flex;gap:8px">
+        <button id="btn-audio" class="btn">Aktiver lyd</button>
+        <button id="btn-notif" class="btn">Tillat varsler</button>
+        <button id="btn-install" class="btn" style="display:none">Installer app</button>
+      </div>
+    </header>
+
+    <div class="row">
+      <section class="card">
+        <div class="muted">Nå</div>
+        <div id="now" class="now">--:--:--</div>
+        <div id="today" class="muted" style="margin-top:4px"></div>
+        <div id="next" class="card" style="margin-top:12px;background:#fafafa;display:none">
+          <div class="muted">Neste alarm</div>
+          <div id="nextText" style="margin-top:4px;font-weight:600"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Legg til alarm</h2>
+        <div class="grid">
+          <label class="row"><span style="width:110px" class="muted">Tid</span>
+            <div id="f-time" class="timepicker"></div>
+          </label>
+          <label class="row"><span style="width:110px" class="muted">Tittel</span>
+            <input id="f-label" type="text" placeholder="F.eks. Stå opp">
+          </label>
+          <div>
+            <div class="muted">Gjenta på ukedager (valgfritt)</div>
+            <div id="f-days" class="days"></div>
+          </div>
+          <label class="row"><span style="width:110px" class="muted">Lyd</span>
+            <select id="f-tone">
+              <option value="sine">Beep (myk)</option>
+              <option value="square">Buzzer (skarp)</option>
+              <option value="triangle">Chime (klokkeklang)</option>
+              <option value="sawtooth">Alarm (sirene)</option>
+            </select>
+          </label>
+          <label class="row"><span style="width:110px" class="muted">Volum</span>
+            <input id="f-vol" type="range" min="0" max="1" step="0.01" value="0.35"><span id="f-volx" class="muted" style="width:40px;text-align:right">35%</span>
+          </label>
+          <label class="row"><span style="width:110px" class="muted">Snooze</span>
+            <input id="f-snooze" type="number" min="1" max="30" value="5" style="width:90px"> <span class="muted">min</span>
+          </label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="btn-add" class="btn primary">Legg til</button>
+            <button id="btn-test" class="btn">Test lyd</button>
+            <button id="btn-stop" class="btn">Stopp lyd</button>
+          </div>
+          <p class="muted" style="font-size:12px;margin:0">24-timers format. Hold siden åpen for sikker lyd/varsler.</p>
+        </div>
+      </section>
+    </div>
+
+    <section style="margin-top:24px">
+      <h2 style="margin:0 0 12px">Dine alarmer</h2>
+      <div id="list" class="list"></div>
+    </section>
+
+    <footer>24-timers format • Lagres lokalt i nettleseren</footer>
+  </div>
+
+  <dialog id="dlg" style="border:none;border-radius:18px;padding:20px;max-width:420px;width:90%">
+    <div style="text-align:center">
+      <div style="font-size:40px">⏰</div>
+      <div id="dlg-label" style="margin-top:4px;font-size:22px;font-weight:700">Alarm</div>
+      <div id="dlg-time" class="muted" style="margin-top:4px"></div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:16px">
+        <button id="dlg-stop" class="btn primary">Stopp</button>
+        <button id="dlg-snooze" class="btn">Snooze</button>
+      </div>
+    </div>
+  </dialog>
+
+<script>
+(function(){
+  const DOW = ['Man','Tir','Ons','Tor','Fre','Lør','Søn'];
+  const $ = (sel)=>document.querySelector(sel);
+  const pad2 = (n)=>String(n).padStart(2,'0');
+  const hhmm = (d)=> pad2(d.getHours())+':'+pad2(d.getMinutes());
+  const minuteKey = (d)=> d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'T'+pad2(d.getHours())+':'+pad2(d.getMinutes());
+  const getDow = (d)=> (d.getDay()===0?6:d.getDay()-1);
+  const LS = 'alarmClock.pwa.v1';
+
+  const state = {
+    alarms: [], last:{},
+    ring:null,
+    ctx:null, master:null, nodes:[], timers:[],
+    notif: (typeof Notification!=='undefined' && Notification.permission==='granted'),
+    deferredPrompt: null
+  };
+
+  // PWA install prompt
+  window.addEventListener('beforeinstallprompt', (e)=>{
+    e.preventDefault();
+    state.deferredPrompt = e;
+    const btn = $('#btn-install');
+    btn.style.display = 'inline-flex';
+    btn.onclick = async ()=>{
+      btn.style.display = 'none';
+      if(state.deferredPrompt){ state.deferredPrompt.prompt(); await state.deferredPrompt.userChoice; state.deferredPrompt = null; }
+    };
+  });
+
+  // Service worker
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{
+      navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
+    });
+  }
+
+  function save(){ try{ localStorage.setItem(LS, JSON.stringify(state.alarms)); }catch{} }
+  function load(){ try{ const j=localStorage.getItem(LS); state.alarms = j?JSON.parse(j):[]; }catch{ state.alarms=[]; } }
+
+  // WebAudio
+  async function ensureAudio(){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return false; if(!state.ctx) state.ctx=new C(); if(state.ctx.state==='suspended'){ try{ await state.ctx.resume(); }catch{} } return true; }
+  function cleanupAudio(){ state.timers.forEach(t=>clearInterval(t)); state.timers=[]; state.nodes.forEach(n=>{ try{n.stop && n.stop();}catch{} try{n.disconnect && n.disconnect();}catch{} }); state.nodes=[]; if(state.master){ try{state.master.disconnect();}catch{} state.master=null; } }
+  async function startBeep(type='sine', vol=0.35){
+    if(!(await ensureAudio())) return;
+    stopBeep();
+    const c=state.ctx;
+    state.master=c.createGain(); state.master.gain.value=0; state.master.connect(c.destination);
+    const ramp=(v)=> state.master.gain.setTargetAtTime(v, c.currentTime, 0.01);
+    const mkOsc=(wave,freq,detune=0)=>{ const o=c.createOscillator(); const g=c.createGain(); o.type=wave; o.frequency.value=freq; o.detune.value=detune; g.gain.value=1; o.connect(g).connect(state.master); o.start(); state.nodes.push(o,g); return {o,g}; };
+
+    if(type==='sawtooth'){ // sirene
+      const a=mkOsc('sawtooth',700,-5), b=mkOsc('sawtooth',700,5);
+      const lfo=c.createOscillator(), lfg=c.createGain(); lfo.type='sine'; lfo.frequency.value=1.2; lfg.gain.value=300; lfo.connect(lfg).connect(a.o.frequency); lfo.connect(lfg).connect(b.o.frequency); lfo.start(); state.nodes.push(lfo,lfg);
+      const trem=c.createOscillator(), tg=c.createGain(); trem.type='sine'; trem.frequency.value=8; tg.gain.value=0.5; trem.connect(tg).connect(state.master.gain); trem.start(); state.nodes.push(trem,tg);
+      ramp(vol);
+    } else if(type==='square'){ // buzzer med tremolo
+      mkOsc('square',600); mkOsc('square',1200);
+      const trem=c.createOscillator(), tg=c.createGain(); trem.type='triangle'; trem.frequency.value=7; tg.gain.value=0.6; trem.connect(tg).connect(state.master.gain); trem.start(); state.nodes.push(trem,tg);
+      ramp(vol);
+    } else if(type==='triangle'){ // chime ping
+      const ping=()=>{ const base=880; const o1=mkOsc('triangle',base), o2=mkOsc('triangle',base*1.5); o2.g.gain.value=0.5;
+        const g=state.master.gain; g.cancelScheduledValues(c.currentTime); g.setValueAtTime(0, c.currentTime); g.linearRampToValueAtTime(vol, c.currentTime+0.02); g.exponentialRampToValueAtTime(0.0001, c.currentTime+1.2);
+        setTimeout(()=>{ [o1.o,o2.o,o1.g,o2.g].forEach(n=>{ try{n.stop?n.stop():null;}catch{} try{n.disconnect?n.disconnect():null;}catch{} }); },1300);
+      };
+      ping(); state.timers.push(setInterval(ping, 1400));
+    } else { // sine: dobbel-beep
+      const freqs=[880,980]; let i=0; const doBeep=()=>{ const o=mkOsc('sine',freqs[i%2]); const g=state.master.gain; g.cancelScheduledValues(c.currentTime); g.setValueAtTime(0, c.currentTime); g.linearRampToValueAtTime(vol, c.currentTime+0.01); g.linearRampToValueAtTime(0, c.currentTime+0.25); setTimeout(()=>{ try{o.o.stop();}catch{} },300); i++; };
+      doBeep(); state.timers.push(setInterval(doBeep, 450));
+    }
+  }
+  function stopBeep(){ cleanupAudio(); }
+
+  // Utilities
+  function escapeHtml(s){
+    const map = { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;', "'":'&#39;' };
+    return s.replace(/[&<>\"']/g, m => map[m] );
+  }
+  function fmtTime(d){ return pad2(d.getHours())+':'+pad2(d.getMinutes()); }
+
+  // 24h Time Picker (HH / MM selects)
+  function buildTimePicker(initial, onChange){
+    const [ih,im] = initial.split(':').map(x=>parseInt(x,10));
+    const wrap=document.createElement('div'); wrap.className='timepicker';
+    const hh=document.createElement('select'); const mm=document.createElement('select');
+    for(let h=0; h<24; h++){ const o=document.createElement('option'); o.value=pad2(h); o.text=pad2(h); if(h===ih) o.selected=true; hh.add(o); }
+    for(let m=0; m<60; m++){ const o=document.createElement('option'); o.value=pad2(m); o.text=pad2(m); if(m===im) o.selected=true; mm.add(o); }
+    const sep=document.createElement('span'); sep.className='sep'; sep.textContent=':';
+    function emit(){ onChange(hh.value+':'+mm.value); }
+    hh.onchange=emit; mm.onchange=emit;
+    wrap.append(hh, sep, mm);
+    return { node:wrap, set:(v)=>{ const [h,m]=v.split(':'); hh.value=h; mm.value=m; }, get:()=> hh.value+':'+mm.value };
+  }
+
+  // UI
+  function renderNow(){
+    const d=new Date();
+    $('#now').textContent = pad2(d.getHours())+':'+pad2(d.getMinutes())+':'+pad2(d.getSeconds());
+    $('#today').textContent = d.toLocaleDateString('nb-NO',{weekday:'long', day:'2-digit', month:'long'});
+  }
+  function computeNext(){
+    const now=new Date();
+    const c=[];
+    for(const a of state.alarms){
+      if(!a.enabled) continue;
+      if(a.snoozeUntil && a.snoozeUntil> Date.now()){ c.push({a, at:new Date(a.snoozeUntil)}); continue; }
+      for(let i=0;i<7;i++){
+        const d=new Date(now); d.setDate(d.getDate()+i);
+        const [h,m]=a.time.split(':').map(Number); d.setHours(h,m,0,0);
+        const ok=!a.days.length || a.days.includes(getDow(d));
+        if(ok && d>now){ c.push({a,at:d}); break; }
+      }
+    }
+    c.sort((x,y)=>x.at-y.at);
+    return c[0]||null;
+  }
+  function renderNext(){
+    const n=computeNext();
+    const box=$('#next'); const txt=$('#nextText');
+    if(!n){ box.style.display='none'; return; }
+    box.style.display='block';
+    txt.textContent = fmtTime(n.at)+' — '+(n.a.label||'(uten tittel)');
+  }
+
+  function renderDays(node, value, onChange){
+    node.innerHTML='';
+    DOW.forEach((lbl,i)=>{
+      const b=document.createElement('button'); b.type='button';
+      b.className='chip'+(value.includes(i)?' on':'');
+      b.textContent=lbl;
+      b.onclick=()=>{
+        if(value.includes(i)) value=value.filter(d=>d!==i); else value=[...value,i].sort();
+        onChange(value);
+        renderDays(node,value,onChange);
+      };
+      node.appendChild(b);
+    });
+  }
+
+  function renderList(){
+    const list=$('#list'); list.innerHTML='';
+    if(state.alarms.length===0){ list.innerHTML='<div class=\"muted\">Ingen alarmer enda.</div>'; return; }
+    state.alarms.forEach((a,idx)=>{
+      const it=document.createElement('div'); it.className='item';
+      const t=document.createElement('div'); t.className='time'; t.textContent=a.time;
+      const grow=document.createElement('div'); grow.className='grow';
+      const title=document.createElement('div'); title.innerHTML=(a.label?escapeHtml(a.label):'<span class=\"muted\">(uten tittel)</span>');
+      const meta=document.createElement('div'); meta.className='muted'; meta.style.marginTop='4px';
+      meta.textContent = a.days.length ? ('Gjentas: '+ a.days.map(d=>DOW[d]).join(', ')) : 'Engangsalarm';
+      if(a.snoozeUntil && a.enabled){ const pill=document.createElement('span'); pill.className='pill'; pill.textContent='Snooze til '+fmtTime(new Date(a.snoozeUntil)); meta.appendChild(pill); }
+      const controls=document.createElement('div'); controls.style.display='flex'; controls.style.gap='8px'; controls.style.alignItems='center';
+      const tp = buildTimePicker(a.time, (val)=>{ a.time=val; a.snoozeUntil=null; save(); renderList(); renderNext(); });
+      const on=document.createElement('button'); on.className='btn'; on.textContent=a.enabled?'PÅ':'AV'; if(a.enabled){ on.classList.add('primary'); }
+      on.onclick=()=>{ a.enabled=!a.enabled; save(); renderList(); renderNext(); };
+      const del=document.createElement('button'); del.className='btn'; del.textContent='Slett';
+      del.onclick=()=>{ state.alarms.splice(idx,1); save(); renderList(); renderNext(); };
+      const vol=document.createElement('input'); vol.type='range'; vol.min=0; vol.max=1; vol.step=0.01; vol.value=a.volume??0.35; vol.oninput=(e)=>{ a.volume=Number(e.target.value); save(); };
+      const tone=document.createElement('select'); tone.innerHTML='<option value=\"sine\">Beep (myk)</option><option value=\"square\">Buzzer (skarp)</option><option value=\"triangle\">Chime (klokkeklang)</option><option value=\"sawtooth\">Alarm (sirene)</option>'; tone.value=a.tone||'sine'; tone.onchange=(e)=>{ a.tone=e.target.value; save(); };
+      controls.append(tp.node,on,del,tone,vol);
+      grow.append(title,meta);
+      it.append(t,grow,controls);
+      list.appendChild(it);
+    });
+  }
+
+  function checkAlarms(){
+    if(state.ring) return;
+    const d=new Date(); const mk=minuteKey(d);
+    for(const a of state.alarms){
+      if(!a.enabled) continue;
+      if(a.snoozeUntil && Date.now()>=a.snoozeUntil){ return trigger(a); }
+      const timeOk = a.time===hhmm(d);
+      const dow=getDow(d); const dayOk = !a.days.length || a.days.includes(dow);
+      if(timeOk && dayOk && state.last[a.id]!==mk){ return trigger(a); }
+    }
+  }
+
+  function trigger(a){
+    const d=new Date(); const mk=minuteKey(d); state.last[a.id]=mk; state.ring=a;
+    startBeep(a.tone||'sine', a.volume??0.35);
+    if(state.notif && typeof Notification!=='undefined'){ try{ new Notification(a.label?('Alarm: '+a.label):'Alarm', { body:'Klokken er '+fmtTime(d) }); }catch{} }
+    if(navigator.vibrate){ try{ navigator.vibrate([200,100,200,100,400]); }catch{} }
+    if(!a.days.length && !a.snoozeUntil){ a.enabled=false; save(); renderList(); renderNext(); }
+    $('#dlg-label').textContent = a.label || 'Alarm';
+    $('#dlg-time').textContent = 'Klokken er '+fmtTime(d);
+    $('#dlg').showModal();
+  }
+
+  function stop(){ stopBeep(); state.ring=null; $('#dlg').close(); }
+  function snooze(){ if(!state.ring) return; const mins=state.ring.snoozeMins||5; state.ring.snoozeUntil=Date.now()+mins*60000; save(); stop(); renderList(); renderNext(); }
+
+  // INIT
+  load();
+  let formTime = hhmm(new Date(Date.now()+60000));
+  const formTP = buildTimePicker(formTime, (v)=>{ formTime=v; });
+  document.getElementById('f-time').appendChild(formTP.node);
+  let formDays=[]; (function renderDays(node, value){ node.innerHTML=''; DOW.forEach((lbl,i)=>{ const b=document.createElement('button'); b.type='button'; b.className='chip'+(value.includes(i)?' on':''); b.textContent=lbl; b.onclick=()=>{ if(value.includes(i)) value=value.filter(d=>d!==i); else value=[...value,i].sort(); formDays=value; renderDays(node,value); }; node.appendChild(b); }); })($('#f-days'), formDays);
+  $('#f-vol').addEventListener('input', (e)=> $('#f-volx').textContent = Math.round(Number(e.target.value)*100)+'%');
+  $('#btn-add').onclick=()=>{
+    const a={ id:Date.now().toString(36)+Math.random().toString(36).slice(2,7), time:formTime, label:$('#f-label').value.trim(), days:formDays, tone:$('#f-tone').value, volume:Number($('#f-vol').value), snoozeMins:Number($('#f-snooze').value)||5, enabled:true, snoozeUntil:null, createdAt:Date.now() };
+    state.alarms.unshift(a); save(); renderList(); renderNext(); $('#f-label').value='';
+  };
+  $('#btn-test').onclick=()=>ensureAudio().then(()=>startBeep($('#f-tone').value, Number($('#f-vol').value)));
+  $('#btn-stop').onclick=stopBeep;
+  $('#btn-audio').onclick=()=>ensureAudio();
+  $('#btn-notif').onclick=async()=>{ try{ const p=await Notification.requestPermission(); state.notif=(p==='granted'); }catch{} };
+  $('#dlg-stop').onclick=stop;
+  $('#dlg-snooze').onclick=snooze;
+  function tick(){ renderNow(); }
+  tick(); renderList(); renderNext();
+  setInterval(tick,500);
+  setInterval(checkAlarms,1000);
+})();
+</script>
+</body>
+</html>
